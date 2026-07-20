@@ -54,6 +54,8 @@ class LSHW:
                     if j["class"] == "bridge":
                         self.walk_bridge(j)
 
+        self.merge_multiport_nics()
+
     def get_hw_linux(self, hwclass):
         if hwclass == "cpu":
             return self.cpus
@@ -67,6 +69,12 @@ class LSHW:
             return self.memories
 
     def find_network(self, obj):
+        # SR-IOV virtual functions are not separate physical parts, they're
+        # carved out of the parent NIC's own PCI functions - never inventory
+        # them on their own.
+        if "virtual function" in obj.get("product", "").lower():
+            return
+
         # Some interfaces do not have device (logical) name (eth0, for
         # instance), such as not connected network mezzanine cards in blade
         # servers. In such situations, the card will be named `unknown[0-9]`.
@@ -90,8 +98,28 @@ class LSHW:
                 "product": obj.get("product", "Unknown NIC"),
                 "vendor": obj.get("vendor", "Unknown"),
                 "description": obj.get("description", ""),
+                "businfo": obj.get("businfo", ""),
             }
         )
+
+    def merge_multiport_nics(self):
+        """
+        A single physical NIC exposes one PCI function per port (e.g.
+        pci@0000:01:00.0 and pci@0000:01:00.1 for a dual-port card) - group
+        those back into one inventory entry per physical card instead of one
+        per port.
+        """
+        cards = {}
+        order = []
+        for iface in self.interfaces:
+            key = iface["businfo"].rsplit(".", 1)[0] if iface.get("businfo") else iface["serial"]
+            if key not in cards:
+                cards[key] = dict(iface)
+                cards[key]["ports"] = [iface["name"]]
+                order.append(key)
+            else:
+                cards[key]["ports"].append(iface["name"])
+        self.interfaces = [cards[key] for key in order]
 
     def find_storage(self, obj):
         if "children" in obj:

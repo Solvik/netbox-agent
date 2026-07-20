@@ -81,6 +81,7 @@ class StorcliController(RaidController):
                 "SN": pd_dev_attr.get("SN", "").strip(),
                 "Size": size,
                 "Type": media_type,
+                "Slot": pd_identifier,
                 "_src": self.__class__.__name__,
             }
             if config.process_virtual_drives:

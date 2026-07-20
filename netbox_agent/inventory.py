@@ -159,6 +159,7 @@ class Inventory:
 
     def create_netbox_interface(self, iface):
         manufacturer = self.find_or_create_manufacturer(iface["vendor"])
+        ports = ", ".join(p for p in iface.get("ports", [iface["name"]]) if p)
         _ = nb.dcim.inventory_items.create(
             device=self.device_id,
             manufacturer=manufacturer.id,
@@ -166,7 +167,7 @@ class Inventory:
             tags=[{"name": INVENTORY_TAG["interface"]["name"]}],
             name="{}".format(iface["product"]),
             serial="{}".format(iface["serial"]),
-            description="{} {}".format(iface["description"], iface["name"]),
+            description="{} {}".format(iface["description"], ports),
         )
 
     def do_netbox_interfaces(self):
@@ -220,15 +221,18 @@ class Inventory:
             self.create_netbox_cpus()
 
     def get_raid_cards(self, filter_cards=False):
+        # Which RAID CLI to use depends on the physical controller chip, not
+        # the server brand - e.g. HPE's newer "Smart Array Gen11" controllers
+        # are Broadcom/LSI MegaRAID underneath and need storcli, not ssacli.
+        # Trust whichever tool is actually installed instead of gating by
+        # manufacturer.
         raid_class = None
-        if self.server.manufacturer in ("Dell", "Huawei", "H3C"):
-            if is_tool("omreport"):
-                raid_class = OmreportRaid
-            if is_tool("storcli"):
-                raid_class = StorcliRaid
-        elif self.server.manufacturer in ("HP", "HPE"):
-            if is_tool("ssacli"):
-                raid_class = HPRaid
+        if is_tool("omreport"):
+            raid_class = OmreportRaid
+        if is_tool("storcli"):
+            raid_class = StorcliRaid
+        if is_tool("ssacli"):
+            raid_class = HPRaid
 
         if not raid_class:
             return []
@@ -311,6 +315,7 @@ class Inventory:
             return True
         non_raid_disks = [
             "MR9361-8i",
+            "MR9540-8i",
         ]
 
         if (
@@ -378,6 +383,7 @@ class Inventory:
             "discovered": True,
             "tags": [{"name": INVENTORY_TAG["disk"]["name"]}],
             "name": name,
+            "label": "Slot {}".format(disk["Slot"]) if disk.get("Slot") else "",
             "serial": sn,
             "part_id": disk["Model"],
             "description": description,
