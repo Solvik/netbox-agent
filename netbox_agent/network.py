@@ -521,7 +521,7 @@ class Network(object):
                 logging.info(
                     "Interface {nic} not found, creating..".format(nic=self._nic_identifier(nic))
                 )
-                interface = self.create_netbox_nic(nic)
+                interface = self.create_netbox_nic(nic, mgmt=nic.get("ipmi", False))
 
             nic_update = 0
 
