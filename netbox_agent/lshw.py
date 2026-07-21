@@ -78,21 +78,17 @@ class LSHW:
         # Some interfaces do not have device (logical) name (eth0, for
         # instance), such as not connected network mezzanine cards in blade
         # servers. In such situations, the card will be named `unknown[0-9]`.
-        unkn_intfs = []
-        for i in self.interfaces:
-            # newer versions of lshw can return a list of names, see issue #227
-            if not isinstance(i["name"], list):
-                if i["name"].startswith("unknown"):
-                    unkn_intfs.append(i)
-            else:
-                for j in i["name"]:
-                    if j.startswith("unknown"):
-                        unkn_intfs.append(j)
+        unkn_intfs = [i for i in self.interfaces if i["name"].startswith("unknown")]
 
         unkn_name = "unknown{}".format(len(unkn_intfs))
+        name = obj.get("logicalname", unkn_name)
+        if isinstance(name, list):
+            # e.g. a ConnectX-6 Dx port also exposing /dev/fb0 - the network
+            # logicalname is always first, the rest are unrelated device nodes.
+            name = name[0] if name else unkn_name
         self.interfaces.append(
             {
-                "name": obj.get("logicalname", unkn_name),
+                "name": name,
                 "macaddress": obj.get("serial", ""),
                 "serial": obj.get("serial", ""),
                 "product": obj.get("product", "Unknown NIC"),

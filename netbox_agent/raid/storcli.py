@@ -48,7 +48,11 @@ class StorcliController(RaidController):
         return self.data["Product Name"]
 
     def get_manufacturer(self):
-        return None
+        # storcli only ever manages Broadcom/LSI MegaRAID silicon, regardless
+        # of server brand (H3C/Supermicro/HPE/Dell all confirmed the same
+        # underlying chip this session) - there's no vendor field in storcli's
+        # own output to read this from, same pattern as HPRaid hardcoding "HP".
+        return "Broadcom"
 
     def get_serial_number(self):
         return self.data["Serial Number"]

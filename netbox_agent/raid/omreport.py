@@ -49,7 +49,9 @@ class OmreportController(RaidController):
         return self.data["Name"]
 
     def get_manufacturer(self):
-        return None
+        # omreport is Dell OpenManage's own tool, exclusive to Dell PowerEdge
+        # controllers - same reasoning as StorcliRaid/HPRaid hardcoding theirs.
+        return "Dell"
 
     def get_serial_number(self):
         return self.data.get("DeviceSerialNumber")

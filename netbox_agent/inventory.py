@@ -335,7 +335,10 @@ class Inventory:
         disks = []
 
         for raid_card in self.get_raid_cards(filter_cards=True):
-            disks.extend(raid_card.get_physical_disks())
+            raid_card_serial = raid_card.get_serial_number()
+            for disk in raid_card.get_physical_disks():
+                disk["_raid_card_serial"] = raid_card_serial
+                disks.append(disk)
 
         raid_devices = [
             d.get("custom_fields", {}).get("vd_device")
@@ -374,9 +377,24 @@ class Inventory:
 
         logicalname = disk.get("logicalname")
         desc = disk.get("description")
-        name = "{} ({})".format(disk["Model"], disk["Size"])
+        # NetBox enforces a unique (Device, Parent, Name) - now that same-model
+        # disks share a real Parent (RAID card) instead of always None, two
+        # identical "Model (Size)" names collide. Slot is always distinct
+        # between disks behind the same controller, so it disambiguates.
+        if disk.get("Slot"):
+            name = "{} ({}) - Slot {}".format(disk["Model"], disk["Size"], disk["Slot"])
+        else:
+            name = "{} ({})".format(disk["Model"], disk["Size"])
         description = disk["Type"]
         sn = disk.get("SN", "unknown")
+
+        parent = None
+        if disk.get("_raid_card_serial"):
+            parent = nb.dcim.inventory_items.get(
+                device_id=self.device_id,
+                tag=INVENTORY_TAG["raid_card"]["slug"],
+                serial=disk["_raid_card_serial"],
+            )
 
         parms = {
             "device": self.device_id,
@@ -388,6 +406,7 @@ class Inventory:
             "part_id": disk["Model"],
             "description": description,
             "manufacturer": getattr(manufacturer, "id", None),
+            "parent": parent.id if parent else None,
         }
         if config.process_virtual_drives:
             parms["custom_fields"] = disk.get("custom_fields", {})
@@ -546,6 +565,8 @@ class Inventory:
             self.do_netbox_interfaces()
             self.do_netbox_motherboard()
         self.do_netbox_gpus()
-        self.do_netbox_disks()
+        # raid cards before disks - create_netbox_disk() looks up the parent
+        # RAID card's NetBox id by serial, it needs to already exist.
         self.do_netbox_raid_cards()
+        self.do_netbox_disks()
         return True
