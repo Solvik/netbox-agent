@@ -6,6 +6,7 @@ from netbox_agent.raid.hp import HPRaid
 from netbox_agent.raid.omreport import OmreportRaid
 from netbox_agent.raid.storcli import StorcliRaid
 import traceback
+import subprocess
 import pynetbox
 import logging
 import json
@@ -73,7 +74,9 @@ class Inventory:
         return ret
 
     def find_or_create_manufacturer(self, name):
-        if name is None:
+        # An empty name would make NetBox return every manufacturer
+        # (name= filter is ignored), and pynetbox get() raises on >1 result.
+        if not name:
             return None
 
         manufacturer = nb.dcim.manufacturers.get(
@@ -323,6 +326,7 @@ class Inventory:
             or product in non_raid_disks
             or "virtual" in product.lower()
             or "logical" in product.lower()
+            or "vstor" in product.lower()  # Virtuozzo Storage network volume
             or "volume" in description.lower()
             or "dvd-ram" in description.lower()
             or description == "SCSI Enclosure"
@@ -330,6 +334,20 @@ class Inventory:
         ):
             return True
         return False
+
+    def _block_device_serial(self, logicalname):
+        # lshw reports the LVM PV UUID as "serial" for a disk that carries a PV
+        # directly (no partition table, e.g. Ceph OSD), so ask the kernel for
+        # the real one instead.
+        if not isinstance(logicalname, str) or not logicalname.startswith("/dev/"):
+            return None
+        try:
+            out = subprocess.check_output(
+                ["lsblk", "-dno", "SERIAL", logicalname], encoding="utf8"
+            )
+        except Exception:
+            return None
+        return out.strip() or None
 
     def get_hw_disks(self):
         disks = []
@@ -340,6 +358,8 @@ class Inventory:
                 disk["_raid_card_serial"] = raid_card_serial
                 disks.append(disk)
 
+        raid_serials = {d["SN"].strip() for d in disks if d.get("SN")}
+
         raid_devices = [
             d.get("custom_fields", {}).get("vd_device")
             for d in disks
@@ -348,6 +368,11 @@ class Inventory:
 
         for disk in self.lshw.get_hw_linux("storage"):
             if self.is_virtual_disk(disk, raid_devices):
+                continue
+            # JBOD / pass-through drive behind a RAID controller: the OS sees
+            # it directly, but storcli already reported it with slot & parent.
+            seen = {disk.get("serial"), self._block_device_serial(disk.get("logicalname"))}
+            if raid_serials & {x.strip() for x in seen if isinstance(x, str)}:
                 continue
             size = round(int(disk.get("size", 0)) / 1073741824, 1)
             d = {

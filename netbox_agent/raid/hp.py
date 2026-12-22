@@ -153,6 +153,9 @@ class HPRaidController(RaidController):
         for name, attrs in pdrives.items():
             array = attrs.get("Array", "")
             model = attrs.get("Model", "").strip()
+            # ssacli prefixes the model with the transport, e.g. "ATA     VK000480GZXRF"
+            if len(model.split()) > 1 and model.split()[0] in ("ATA", "SATA", "SAS", "NVMe"):
+                model = model.split(None, 1)[1].strip()
             vendor = None
             if model.startswith("HP"):
                 vendor = "HP"
@@ -168,6 +171,8 @@ class HPRaidController(RaidController):
                 "SN": attrs.get("Serial Number", "").strip(),
                 "Size": attrs.get("Size", "").strip(),
                 "Type": "SSD" if attrs.get("Interface Type") == "Solid State SATA" else "HDD",
+                # port:box:bay, unique per controller - same role as storcli's EID:Slt
+                "Slot": name,
                 "_src": self.__class__.__name__,
                 "custom_fields": {
                     "pd_identifier": name,

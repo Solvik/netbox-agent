@@ -78,7 +78,9 @@ class StorcliController(RaidController):
             media_type = pd_attr.get("Med", "").strip()
             pd_details = pd_info["{} - Detailed Information".format(section)]
             pd_dev_attr = pd_details["{} Device attributes".format(section)]
-            model = pd_dev_attr.get("Model Number", "").strip()
+            # SAS/SATA drives report "Model Number", NVMe drives behind a
+            # tri-mode controller (e.g. HPE MR416i-a) report "Model" instead.
+            model = (pd_dev_attr.get("Model Number") or pd_dev_attr.get("Model") or "").strip()
             pd = {
                 "Model": model,
                 "Vendor": get_vendor(model),

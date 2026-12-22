@@ -127,6 +127,11 @@ def get_config():
         help="What property to use as NIC identifier",
     )
     p.add_argument(
+        "--network.primary_ip",
+        default=None,
+        help="Management IPv4 to set as the device's primary IP in netbox",
+    )
+    p.add_argument(
         "--network.primary_mac",
         choices=("permanent", "temp"),
         default="temp",

@@ -15,6 +15,7 @@ from netbox_agent.power import PowerSupply
 from pprint import pprint
 import subprocess
 import logging
+import ipaddress
 import socket
 import sys
 
@@ -503,7 +504,7 @@ class ServerBase:
             if update:
                 expansion.save()
 
-        myips = nb.ipam.ip_addresses.filter(device_id=server.id)
+        myips = list(nb.ipam.ip_addresses.filter(device_id=server.id))
         update = 0
 
         for ip in myips:
@@ -511,6 +512,25 @@ class ServerBase:
                 server.oob_ip = ip.id
                 update += 1
                 break
+
+        # Which of the server's addresses is the management one is not visible
+        # from the host, so it is configured explicitly.
+        if config.network.primary_ip:
+            wanted = ipaddress.ip_address(config.network.primary_ip)
+            for ip in myips:
+                if ipaddress.ip_interface(ip.address).ip != wanted:
+                    continue
+                if getattr(server.primary_ip4, "id", None) != ip.id:
+                    logging.info("Setting primary IP to {}".format(ip.address))
+                    server.primary_ip4 = ip.id
+                    update += 1
+                break
+            else:
+                logging.error(
+                    "Primary IP {} not found on {}".format(
+                        config.network.primary_ip, server.name
+                    )
+                )
 
         if update:
             server.save()

@@ -62,6 +62,8 @@ def get_vendor(name):
         "INTEL": "Intel",
         "SAMSUNG": "Samsung",
         "EH0": "HP",
+        "VK": "HPE",
+        "MK": "HPE",
         "HGST": "HGST",
         "HUH": "HGST",
         "MB": "Toshiba",
