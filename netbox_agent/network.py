@@ -211,17 +211,30 @@ class Network(object):
         return self.dcim_choices["interface:type"]["Other"]
 
     def get_or_create_vlan(self, vlan_id):
-        # FIXME: we may need to specify the datacenter
-        # since users may have same vlan id in multiple dc
-        vlan = nb.ipam.vlans.get(
-            vid=vlan_id,
-        )
-        if vlan is None:
-            vlan = nb.ipam.vlans.create(
-                name="VLAN {}".format(vlan_id),
+        # The same VID exists on several sites and NetBox only lets an interface
+        # use a VLAN that is global or on the device's own site. So the VLAN is
+        # looked up on the device's site only, and created there when missing.
+        # Global VLANs and VLANs of other sites are never reused.
+        site = getattr(getattr(self, "device", None), "site", None)
+        site_id = getattr(site, "id", None)
+        vlans = list(
+            nb.ipam.vlans.filter(
                 vid=vlan_id,
+                site_id=site_id if site_id is not None else "null",
             )
-        return vlan
+        )
+        if vlans:
+            if len(vlans) > 1:
+                logging.warning(
+                    "VID %s matches %d VLANs on the same site, using the first",
+                    vlan_id,
+                    len(vlans),
+                )
+            return vlans[0]
+        params = {"name": "VLAN {}".format(vlan_id), "vid": vlan_id}
+        if site_id is not None:
+            params["site"] = site_id
+        return nb.ipam.vlans.create(**params)
 
     def reset_vlan_on_interface(self, nic, interface):
         update = False
